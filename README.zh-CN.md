@@ -42,7 +42,8 @@
 3. 找到游戏目录：Steam → 右键 `Slay the Spire 2` → 属性 → 已安装文件 → 浏览。
 4. 若没有 `mods` 文件夹则新建一个。
 5. 把 `RelicPoolReset` 文件夹复制进去，最终应有
-   `mods/RelicPoolReset/RelicPoolReset.dll` 与 `mods/RelicPoolReset/RelicPoolReset.json`。
+   `mods/RelicPoolReset/RelicPoolReset.dll`、`mods/RelicPoolReset/RelicPoolReset.json`
+   与 `mods/RelicPoolReset/RelicPoolReset.pck`。
 6. 启动游戏。若提示是否启用模组加载，同意并重启。
 7. 在模组列表中启用 `Relic Pool Reset: No More Circlets`。
 
@@ -116,6 +117,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tools/install_mod.ps
 两个脚本都会跑单元测试、编译 `Release`、产出 `dist/RelicPoolReset/`，并复制到 `mods/RelicPoolReset`。
 `mod_manifest.json` 与 `RelicPoolReset.json` 内容保持一致；暂存时把前者复制为
 `dist/RelicPoolReset/RelicPoolReset.json`，游戏读的是这份。
+
+模组列表图标是 `mod_image.png`。游戏从 `RelicPoolReset.pck` 读取 `res://RelicPoolReset/mod_image.png`，不会读散装 PNG。改图后用 Godot 4.5 重新打包：
+
+```powershell
+$env:GODOT_EXE = "<Godot_v4.5*_win64.exe 的路径>"
+python scripts/common/make_pck.py
+```
 
 常用单项命令：
 

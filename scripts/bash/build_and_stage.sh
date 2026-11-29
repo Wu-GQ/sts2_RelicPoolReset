@@ -41,8 +41,8 @@ cp -f "${BUILD_OUT}/${MOD_ID}.dll" "${DIST_DIR}/${MOD_ID}.dll"
 # The game reads <id>.json as the manifest; a copy under the generic name costs nothing and helps tooling.
 cp -f "${PROJECT_ROOT}/mod_manifest.json" "${DIST_DIR}/${MOD_ID}.json"
 
-if [[ -f "${PROJECT_ROOT}/mod_image.png" ]]; then
-  cp -f "${PROJECT_ROOT}/mod_image.png" "${DIST_DIR}/mod_image.png"
+if [[ -f "${PROJECT_ROOT}/${MOD_ID}.pck" ]]; then
+  cp -f "${PROJECT_ROOT}/${MOD_ID}.pck" "${DIST_DIR}/${MOD_ID}.pck"
 fi
 
 echo "== Staged =="

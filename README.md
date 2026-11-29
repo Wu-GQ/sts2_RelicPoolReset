@@ -57,8 +57,8 @@ developers should build locally.
 2. Close Slay the Spire 2.
 3. Find the game folder: Steam -> right-click `Slay the Spire 2` -> Properties -> Installed Files -> Browse.
 4. Create a `mods` folder if it does not exist.
-5. Copy the `RelicPoolReset` folder so you end up with `mods/RelicPoolReset/RelicPoolReset.dll` and
-   `mods/RelicPoolReset/RelicPoolReset.json`.
+5. Copy the `RelicPoolReset` folder so you end up with `mods/RelicPoolReset/RelicPoolReset.dll`,
+   `mods/RelicPoolReset/RelicPoolReset.json`, and `mods/RelicPoolReset/RelicPoolReset.pck`.
 6. Launch the game. If it asks to enable mod loading, accept and restart.
 7. Enable `Relic Pool Reset: No More Circlets` in the mod list.
 
@@ -141,6 +141,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tools/install_mod.ps
 Both scripts run the unit tests, build `Release`, stage `dist/RelicPoolReset/`, and copy it into `mods/RelicPoolReset`.
 `mod_manifest.json` and `RelicPoolReset.json` are kept identical; staging copies the former to
 `dist/RelicPoolReset/RelicPoolReset.json`, which is the file the game reads.
+
+The mod-list icon is `mod_image.png`. The game loads it as `res://RelicPoolReset/mod_image.png` from `RelicPoolReset.pck`, not as a loose PNG. After changing the image, rebuild the pack with Godot 4.5:
+
+```powershell
+$env:GODOT_EXE = "<path to Godot_v4.5*_win64.exe>"
+python scripts/common/make_pck.py
+```
 
 Useful individual commands:
 

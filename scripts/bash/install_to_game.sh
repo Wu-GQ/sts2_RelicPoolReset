@@ -19,8 +19,8 @@ mkdir -p "${TARGET}"
 cp -f "${PROJECT_ROOT}/dist/${MOD_ID}/${MOD_ID}.dll" "${TARGET}/"
 cp -f "${PROJECT_ROOT}/dist/${MOD_ID}/${MOD_ID}.json" "${TARGET}/"
 
-if [[ -f "${PROJECT_ROOT}/dist/${MOD_ID}/mod_image.png" ]]; then
-  cp -f "${PROJECT_ROOT}/dist/${MOD_ID}/mod_image.png" "${TARGET}/"
+if [[ -f "${PROJECT_ROOT}/dist/${MOD_ID}/${MOD_ID}.pck" ]]; then
+  cp -f "${PROJECT_ROOT}/dist/${MOD_ID}/${MOD_ID}.pck" "${TARGET}/"
 fi
 
 echo "Installed to ${TARGET}"

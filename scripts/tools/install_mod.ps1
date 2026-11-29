@@ -73,8 +73,8 @@ New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 Copy-Item $builtDll (Join-Path $distDir "$modId.dll") -Force
 Copy-Item (Join-Path $projectRoot 'mod_manifest.json') (Join-Path $distDir "$modId.json") -Force
 
-$icon = Join-Path $projectRoot 'mod_image.png'
-if (Test-Path $icon) { Copy-Item $icon (Join-Path $distDir 'mod_image.png') -Force }
+$pck = Join-Path $projectRoot "$modId.pck"
+if (Test-Path $pck) { Copy-Item $pck (Join-Path $distDir "$modId.pck") -Force }
 
 $target = Join-Path $Sts2InstallDir "mods\$modId"
 New-Item -ItemType Directory -Path $target -Force | Out-Null
