@@ -5,7 +5,7 @@
 A small Slay the Spire 2 mod: when a relic queue for a rarity runs out, it loops through the run's pool instead of
 giving a Circlet. That applies to each player's personal bag and to the shared treasure chest.
 
-Mod ID: `RelicPoolReset` · Author: Wu · GQ · Version: 2.0.0 · [Changelog](CHANGELOG.md)
+Mod ID: `RelicPoolReset` · Author: Wu · GQ · Version: 2.0.2 · [Changelog](CHANGELOG.md)
 
 ## What it does
 
@@ -24,7 +24,8 @@ This mod keeps all of that, and only changes the last step:
 4. The shared treasure-chest bag is looped the same way. Vanilla auto-refills it in multiplayer; in singleplayer it
    does not, so an empty chest would otherwise give Circlets.
 5. Relic Reward Choice pulls several relics before you pick. Relics already on that screen are held out of a refill
-   so the same relic cannot occupy two slots of one choice.
+   so the same relic cannot occupy two slots of one choice. Shop pulls from the back are not held that way: a reroll
+   that discards unbought relics can loop them back. Same-shelf uniqueness is the merchant's own blacklist.
 
 Because refills walk a fixed order rather than re-shuffling per draw, the "rewards from the front, shops from the
 back" arrangement survives into the next loop, so a shop and a reward still cannot offer the same relic within one
@@ -61,8 +62,7 @@ developers should build locally.
 6. Launch the game. If it asks to enable mod loading, accept and restart.
 7. Enable `Relic Pool Reset: No More Circlets` in the mod list.
 
-No other mod is required. There is no dependency on BaseLib or RitsuLib, and there are no settings - it is active
-whenever the mod is enabled.
+There are no settings — it is active whenever this mod is enabled.
 
 ## Usage
 
@@ -70,8 +70,8 @@ Enable the mod and play. There is no in-game settings screen and nothing to conf
 
 ## Compatibility
 
-- Slay the Spire 2, verified against `0.114.0`. The in-game minimum remains `0.113.1` in `mod_manifest.json`.
-- Harmony is the copy the game already ships. No other mod is required.
+- Slay the Spire 2 `v0.111.1` (official `public`) and `0.114.0`. `mod_manifest.json` sets `min_game_version` to `0.111.1`. A higher minimum makes the official branch refuse to load the mod before the DLL starts.
+- Harmony is the copy the game already ships.
 - Windows install paths are documented because the current game data folder is `data_sts2_windows_x86_64`.
 
 ## Saves and multiplayer
@@ -101,6 +101,8 @@ Consequences worth stating explicitly:
 - Circlets from sources other than an exhausted queue still appear, including Touch of Orobas when starting relics
   have no ancient upgrade. That is intentional.
 - A relic a shop offered but you skipped can show up again on a later loop. That is intentional.
+- 2.0.1 treated shop draws like Relic Reward Choice holds, so a shop reroll could still produce Circlets after
+  offering relics you never bought. 2.0.2 keeps the hold set on front pulls only.
 - No other defects are currently tracked. If a Circlet appears while unowned relics should still be available, or
   a co-op session desyncs, please report it.
 
@@ -119,7 +121,7 @@ MIT. See [LICENSE](LICENSE).
 
 ### Building from source
 
-Requires the .NET 9 SDK and a local Slay the Spire 2 install (this tree is tested against `0.114.0`).
+Requires the .NET 9 SDK and a local Slay the Spire 2 install (this tree is tested against official `v0.111.1`; `0.114.0` uses the same patched signatures).
 
 The tests, API probe, and Harmony patch check all load `sts2.dll` from the game folder. Those assemblies are
 copyrighted and are not in this repository, so GitHub-hosted CI cannot compile or run them. Build and test on a
@@ -160,12 +162,12 @@ dotnet run --project tools/patchcheck/PatchCheck.csproj -- "<game dir>/data_sts2
 
 | Piece | Purpose |
 | --- | --- |
-| `src/ModEntry.cs` | Harmony bootstrap. The game already ships Harmony; no other mod is required. |
-| `src/Patches/RelicQueueLoopPatch.cs` | Postfix on the two filtered pull overloads. Opening a chest clears the selection hold. |
+| `src/ModEntry.cs` | Harmony bootstrap. The game already ships Harmony. |
+| `src/Patches/RelicQueueLoopPatch.cs` | Postfix on the two filtered pull overloads. Front pulls hold ids for Relic Reward Choice; back (shop) pulls do not. Opening a chest clears the hold. |
 | `src/Core/RelicQueueRefill.cs` | Rebuilds a rarity's candidate pool from vanilla's own `Populate` expression; owner lookup. |
 | `src/Core/RelicLoopOrder.cs` | Pure ordering rule. No game types, fully unit tested. |
 | `src/Core/RarityFallbackOrder.cs` | Which rarities a failed pull may be filled from, in a stable order. |
-| `src/Core/SelectionHold.cs` | Relic ids already on the current Relic Reward Choice stay out of a mid-burst refill. |
+| `src/Core/SelectionHold.cs` | Relic ids already on the current Relic Reward Choice stay out of a mid-burst refill. Shop pulls ignore this set. |
 | `src/Core/BagAccess.cs` | The only code that reads or writes `RelicGrabBag` private state. |
 
 Three design points are worth calling out:

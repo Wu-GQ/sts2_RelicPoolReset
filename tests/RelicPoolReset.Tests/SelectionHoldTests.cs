@@ -65,4 +65,23 @@ public class SelectionHoldTests
 
         Assert.Empty(SelectionHold.Held);
     }
+
+    [Fact]
+    public void Reward_pulls_reserve_ids_shop_pulls_do_not()
+    {
+        Assert.True(SelectionHold.Tracks(RelicPullKind.Front));
+        Assert.False(SelectionHold.Tracks(RelicPullKind.Back));
+    }
+
+    [Fact]
+    public void A_shop_refill_does_not_skip_ids_held_from_a_previous_shop_offer()
+    {
+        SelectionHold.BeginPull(10_000);
+        SelectionHold.Hold("RELIC.ANCHOR");
+        SelectionHold.Hold("RELIC.BAG");
+        SelectionHold.EndPull(10_010);
+
+        Assert.Contains("RELIC.ANCHOR", SelectionHold.ReservedFor(RelicPullKind.Front)!);
+        Assert.Null(SelectionHold.ReservedFor(RelicPullKind.Back));
+    }
 }

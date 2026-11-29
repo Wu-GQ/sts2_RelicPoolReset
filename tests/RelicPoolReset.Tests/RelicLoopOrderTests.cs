@@ -226,4 +226,38 @@ public class RelicLoopOrderTests
 
         Assert.Equal(queued, merged);
     }
+
+    [Fact]
+    public void Unowned_relics_a_shop_already_offered_return_on_the_next_loop()
+    {
+        // A shop reroll pulls relics out of the bag without buying them. They must come back on
+        // the next loop; treating them as reserved is what produced Circlets.
+        var pool = Pool(8);
+        var firstShelf = RelicLoopOrder.Build(pool, 9UL, "Shop", None).Take(3).ToList();
+
+        var nextLoop = RelicLoopOrder.Build(pool, 9UL, "Shop", None);
+
+        Assert.Equal(3, firstShelf.Count);
+        foreach (var id in firstShelf)
+        {
+            Assert.Contains(id, nextLoop);
+        }
+    }
+
+    [Fact]
+    public void Reserving_every_unowned_offerable_id_leaves_nothing_new_to_append()
+    {
+        // The Circlet failure mode: leftover shop-ineligible relics stay in the queue, and every
+        // relic the filter would accept is marked reserved, so a refill has nothing to add.
+        var queued = new[] { "RELIC.BLOCKED" };
+        var pool = new[] { "RELIC.BLOCKED", "RELIC.A", "RELIC.B" };
+        var reserved = new HashSet<string>(StringComparer.Ordinal) { "RELIC.A", "RELIC.B" };
+
+        var loop = RelicLoopOrder.Build(pool, 1UL, "Shop", None, reserved);
+        var merged = RelicLoopOrder.AppendFresh(queued, loop, id => id != "RELIC.BLOCKED");
+
+        Assert.Equal(queued, merged);
+        Assert.DoesNotContain("RELIC.A", merged);
+        Assert.DoesNotContain("RELIC.B", merged);
+    }
 }

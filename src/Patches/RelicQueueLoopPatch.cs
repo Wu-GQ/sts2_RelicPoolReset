@@ -16,9 +16,11 @@ namespace RelicPoolReset.Patches;
 /// through here. Vanilla runs untouched and the mod acts on exactly one signal: the pull came back null.
 /// </para>
 /// <para>
-/// Relic Reward Choice builds one chest or reward by pulling several relics before the player picks. Ids already
-/// removed for that selection are held aside, and a refill appends only relics that are still free. The same relic
-/// therefore cannot occupy two slots of one choice. A quiet gap, or the next chest opening, starts a new selection.
+/// Relic Reward Choice builds one chest or reward by pulling several relics from the front before the player
+/// picks. Ids already removed for that selection are held aside, and a refill appends only relics that are still
+/// free. The same relic therefore cannot occupy two slots of one choice. A quiet gap, or the next chest opening,
+/// starts a new selection. Shop pulls from the back do not join that hold set: the merchant blacklist already
+/// keeps one shelf unique, and discarded unbought relics must be allowed back on the next loop.
 /// </para>
 /// <para>
 /// A null result is the only reliable test. Trying to classify *why* it was null before acting does not work:
@@ -59,6 +61,7 @@ internal static class RelicQueueLoopPatch
             filter,
             runState,
             ref __result,
+            RelicPullKind.Front,
             (bag, pulledRarity) => bag.PullFromFront(pulledRarity, filter, runState));
     }
 
@@ -77,6 +80,7 @@ internal static class RelicQueueLoopPatch
             filter,
             runState,
             ref __result,
+            RelicPullKind.Back,
             (bag, pulledRarity) => bag.PullFromBack(pulledRarity, filter, runState));
     }
 
@@ -96,13 +100,19 @@ internal static class RelicQueueLoopPatch
         Func<RelicModel, bool> filter,
         IRunState runState,
         ref RelicModel? result,
+        RelicPullKind kind,
         Func<RelicGrabBag, RelicRarity, RelicModel?> pull)
     {
+        var track = SelectionHold.Tracks(kind);
         var now = Environment.TickCount64;
-        SelectionHold.BeginPull(now);
+        if (track)
+        {
+            SelectionHold.BeginPull(now);
+        }
+
         try
         {
-            if (result != null)
+            if (track && result != null)
             {
                 SelectionHold.Hold(result.Id.ToString());
             }
@@ -112,15 +122,18 @@ internal static class RelicQueueLoopPatch
                 return;
             }
 
-            result = Loop(bag, rarity, filter, runState, pull);
-            if (result != null)
+            result = Loop(bag, rarity, filter, runState, kind, pull);
+            if (track && result != null)
             {
                 SelectionHold.Hold(result.Id.ToString());
             }
         }
         finally
         {
-            SelectionHold.EndPull(Environment.TickCount64);
+            if (track)
+            {
+                SelectionHold.EndPull(Environment.TickCount64);
+            }
         }
     }
 
@@ -129,6 +142,7 @@ internal static class RelicQueueLoopPatch
         RelicRarity rarity,
         Func<RelicModel, bool>? filter,
         IRunState? runState,
+        RelicPullKind kind,
         Func<RelicGrabBag, RelicRarity, RelicModel?> pull)
     {
         if (_retrying || bag == null || runState == null)
@@ -160,7 +174,7 @@ internal static class RelicQueueLoopPatch
             var pool = shared
                 ? RelicQueueRefill.SharedCandidatePool(runState, candidate)
                 : RelicQueueRefill.CandidatePool(player!, candidate);
-            var refilled = BuildOffer(bag, candidate, seed, pool, owned, filter);
+            var refilled = BuildOffer(bag, candidate, seed, pool, owned, SelectionHold.ReservedFor(kind), filter);
             if (refilled.Count == 0)
             {
                 continue;
@@ -258,8 +272,9 @@ internal static class RelicQueueLoopPatch
 
     /// <summary>
     /// The queue to install for one rarity: whatever is already sitting there, plus loop relics that this pull
-    /// can actually offer and that are not already on the current choice screen. Empty when nothing new can be
-    /// added, so the caller leaves the bag alone and tries the next rarity.
+    /// can actually offer. Reward pulls also skip ids already on the current choice screen; shop pulls skip only
+    /// what the filter (the merchant blacklist) rejects. Empty when nothing new can be added, so the caller
+    /// leaves the bag alone and tries the next rarity.
     /// </summary>
     private static List<RelicModel> BuildOffer(
         RelicGrabBag bag,
@@ -267,6 +282,7 @@ internal static class RelicQueueLoopPatch
         ulong seed,
         IEnumerable<string> pool,
         HashSet<string> owned,
+        IReadOnlySet<string>? reserved,
         Func<RelicModel, bool>? filter)
     {
         var existing = BagAccess.GetDequeOrNull(bag, rarity);
@@ -286,7 +302,7 @@ internal static class RelicQueueLoopPatch
             }
         }
 
-        var order = RelicLoopOrder.Build(pool, seed, rarity.ToString(), owned, SelectionHold.Held);
+        var order = RelicLoopOrder.Build(pool, seed, rarity.ToString(), owned, reserved);
         var mergedIds = RelicLoopOrder.AppendFresh(existingIds, order, id => Passes(id, filter));
         var alreadyThere = new HashSet<string>(existingIds, StringComparer.Ordinal);
         if (!mergedIds.Exists(id => !alreadyThere.Contains(id)))

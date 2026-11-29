@@ -5,6 +5,33 @@ mod manifest (`mod_manifest.json`).
 
 ---
 
+## 2.0.2
+
+### English
+
+Shop pulls no longer join the Relic Reward Choice hold set. A shop reroll that
+offers relics you do not buy can loop those relics back instead of handing out
+Circlets. Same-shelf uniqueness stays with the merchant blacklist.
+
+### 简体中文
+
+商店抽取不再进入「遗物奖励三选一」的占用集合。刷新商店拿出但未购买的遗物可以在后续循环中再次出现，而不会因此发头环。同一货架去重仍由商人黑名单负责。
+
+## 2.0.1
+
+### English
+
+The official `public` branch (`v0.111.1`) refused to load 2.0.0 because
+`min_game_version` was `0.113.1`. The relic-queue methods this mod patches are
+the same on `v0.111.1`, so the minimum is now `0.111.1`. One build still covers
+that release and `0.114.0`.
+
+### 简体中文
+
+正式版 `public` 分支（`v0.111.1`）会拒绝加载 2.0.0，因为 `min_game_version`
+写成了 `0.113.1`。本模组挂钩的遗物队列方法在 `v0.111.1` 上签名相同，因此最低
+版本改为 `0.111.1`。同一份构建仍覆盖该正式版与 `0.114.0`。
+
 ## 2.0.0
 
 ### English
@@ -26,7 +53,7 @@ pool in a fixed, seed-derived order instead of giving a Circlet.
 - The loop order is recomputed from the run seed, the model database, and
   current relic ownership. There is no sidecar save file and no extra network
   traffic.
-- No settings, and no dependency on BaseLib or RitsuLib.
+- No settings.
 - Verified on Slay the Spire 2 `0.114.0`. The in-game minimum remains `0.113.1`.
 
 This replaces an unpublished snapshot-and-sidecar design.
@@ -46,7 +73,7 @@ This replaces an unpublished snapshot-and-sidecar design.
   遗物不会在同一次选择中被补回袋子，因此同一屏不会出现两件相同遗物。
 - 循环顺序由本局种子、模型库和当前拥有情况重新计算。不写旁路存档，也不发额外
   网络消息。
-- 没有设置项，也不依赖 BaseLib 或 RitsuLib。
+- 没有设置项。
 - 在《杀戮尖塔 2》`0.114.0` 上验证。游戏内最低版本仍是 `0.113.1`。
 
 这取代了未发布的「开局快照 + 旁路存档」方案。
