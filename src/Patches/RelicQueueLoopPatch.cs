@@ -1,0 +1,341 @@
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Multiplayer.Game;
+using MegaCrit.Sts2.Core.Runs;
+using RelicPoolReset.Core;
+
+namespace RelicPoolReset.Patches;
+
+/// <summary>
+/// Refills a relic bag when a pull cannot be satisfied, instead of handing out a Circlet.
+/// <para>
+/// The patch is a postfix on the two filtered pull overloads. Personal bags and the shared chest bag both come
+/// through here. Vanilla runs untouched and the mod acts on exactly one signal: the pull came back null.
+/// </para>
+/// <para>
+/// Relic Reward Choice builds one chest or reward by pulling several relics before the player picks. Ids already
+/// removed for that selection are held aside, and a refill appends only relics that are still free. The same relic
+/// therefore cannot occupy two slots of one choice. A quiet gap, or the next chest opening, starts a new selection.
+/// </para>
+/// <para>
+/// A null result is the only reliable test. Trying to classify *why* it was null before acting does not work:
+/// a queue can be non-empty and still unofferable (vanilla never removes relics that only this pull's filter
+/// rejects, such as <c>IsAllowedInShops == false</c>), so any "the queue still looks usable, leave it alone"
+/// check misses real cases and hands out Circlets while relics are still available.
+/// </para>
+/// <para>
+/// When the requested rarity has no unowned relic left, the pull is filled from another rarity that does, in a
+/// fixed order. Circlets therefore only appear once every personal rarity is exhausted for this player - which is
+/// the one case where vanilla's fallback is actually correct.
+/// </para>
+/// </summary>
+[HarmonyPatch(typeof(RelicGrabBag))]
+internal static class RelicQueueLoopPatch
+{
+    private const string LogPrefix = "[RelicPoolReset]";
+
+    /// <summary>
+    /// Guards the retry, which calls the patched method again. Without it a queue that cannot satisfy the filter
+    /// would refill and retry forever instead of falling through to vanilla.
+    /// </summary>
+    [ThreadStatic]
+    private static bool _retrying;
+
+    [HarmonyPostfix]
+    [HarmonyPatch(nameof(RelicGrabBag.PullFromFront), [typeof(RelicRarity), typeof(Func<RelicModel, bool>), typeof(IRunState)])]
+    private static void AfterPullFromFront(
+        RelicGrabBag __instance,
+        RelicRarity rarity,
+        Func<RelicModel, bool> filter,
+        IRunState runState,
+        ref RelicModel? __result)
+    {
+        FinishPull(
+            __instance,
+            rarity,
+            filter,
+            runState,
+            ref __result,
+            (bag, pulledRarity) => bag.PullFromFront(pulledRarity, filter, runState));
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(nameof(RelicGrabBag.PullFromBack), [typeof(RelicRarity), typeof(Func<RelicModel, bool>), typeof(IRunState)])]
+    private static void AfterPullFromBack(
+        RelicGrabBag __instance,
+        RelicRarity rarity,
+        Func<RelicModel, bool> filter,
+        IRunState runState,
+        ref RelicModel? __result)
+    {
+        FinishPull(
+            __instance,
+            rarity,
+            filter,
+            runState,
+            ref __result,
+            (bag, pulledRarity) => bag.PullFromBack(pulledRarity, filter, runState));
+    }
+
+    /// <summary>
+    /// Opening a chest starts a new multi-choice. Relics held from the previous room must be allowed back.
+    /// </summary>
+    [HarmonyPatch(typeof(TreasureRoomRelicSynchronizer), nameof(TreasureRoomRelicSynchronizer.BeginRelicPicking))]
+    private static class ClearHoldWhenChestOpens
+    {
+        [HarmonyPrefix]
+        private static void BeforeChestOpens() => SelectionHold.Clear();
+    }
+
+    private static void FinishPull(
+        RelicGrabBag bag,
+        RelicRarity rarity,
+        Func<RelicModel, bool> filter,
+        IRunState runState,
+        ref RelicModel? result,
+        Func<RelicGrabBag, RelicRarity, RelicModel?> pull)
+    {
+        var now = Environment.TickCount64;
+        SelectionHold.BeginPull(now);
+        try
+        {
+            if (result != null)
+            {
+                SelectionHold.Hold(result.Id.ToString());
+            }
+
+            if (_retrying || result != null)
+            {
+                return;
+            }
+
+            result = Loop(bag, rarity, filter, runState, pull);
+            if (result != null)
+            {
+                SelectionHold.Hold(result.Id.ToString());
+            }
+        }
+        finally
+        {
+            SelectionHold.EndPull(Environment.TickCount64);
+        }
+    }
+
+    private static RelicModel? Loop(
+        RelicGrabBag bag,
+        RelicRarity rarity,
+        Func<RelicModel, bool>? filter,
+        IRunState? runState,
+        Func<RelicGrabBag, RelicRarity, RelicModel?> pull)
+    {
+        if (_retrying || bag == null || runState == null)
+        {
+            return null;
+        }
+
+        if (!RelicQueueRefill.IsPersonalRarity(rarity) || !BagAccess.HasDequeState(bag))
+        {
+            return null;
+        }
+
+        var shared = RelicQueueRefill.IsSharedBag(runState, bag);
+        var player = shared ? null : FindOwner(runState, bag);
+        if (!shared && player == null)
+        {
+            return null;
+        }
+
+        var owned = shared ? RelicQueueRefill.OwnedByAnyone(runState) : RelicQueueRefill.OwnedIds(player!);
+        var seed = RelicQueueRefill.SeedFor(runState);
+        var who = shared ? "shared chest" : player!.NetId.ToString();
+
+        // Exact prior state for every rarity this call touches, so a failed attempt is byte-for-byte undone.
+        var backups = new List<(RelicRarity Rarity, bool HadDeque, List<RelicModel> Previous)>();
+
+        foreach (var candidate in RelicQueueRefill.RaritiesToTry(rarity))
+        {
+            var pool = shared
+                ? RelicQueueRefill.SharedCandidatePool(runState, candidate)
+                : RelicQueueRefill.CandidatePool(player!, candidate);
+            var refilled = BuildOffer(bag, candidate, seed, pool, owned, filter);
+            if (refilled.Count == 0)
+            {
+                continue;
+            }
+
+            backups.Add(Backup(bag, candidate));
+            try
+            {
+                BagAccess.SetDeque(bag, candidate, refilled);
+
+                _retrying = true;
+                RelicModel? pulled;
+                try
+                {
+                    pulled = pull(bag, candidate);
+                }
+                finally
+                {
+                    _retrying = false;
+                }
+
+                if (pulled != null)
+                {
+                    if (candidate == rarity)
+                    {
+                        Log.Info($"{LogPrefix} {who}: looped the {candidate} queue and served {pulled.Id}.");
+                    }
+                    else
+                    {
+                        Log.Info(
+                            $"{LogPrefix} {who}: {rarity} fully owned, served {pulled.Id} "
+                            + $"from the looped {candidate} queue instead.");
+                    }
+
+                    return pulled;
+                }
+            }
+            catch (Exception ex)
+            {
+                Rollback(bag, backups);
+                Log.Warn($"{LogPrefix} Looping the {candidate} queue failed; falling back to vanilla: {ex}");
+                return null;
+            }
+
+            // This rarity could not satisfy the pull either; undo it and try the next one.
+            RollbackRarity(bag, backups[^1]);
+            backups.RemoveAt(backups.Count - 1);
+        }
+
+        Rollback(bag, backups);
+        Log.Info($"{LogPrefix} {who}: no rarity has a relic left for this choice; keeping the vanilla Circlet.");
+        return null;
+    }
+
+    private static (RelicRarity Rarity, bool HadDeque, List<RelicModel> Previous) Backup(
+        RelicGrabBag bag,
+        RelicRarity rarity)
+    {
+        var deque = BagAccess.GetDequeOrNull(bag, rarity);
+        return (rarity, deque != null, deque is null ? [] : new List<RelicModel>(deque));
+    }
+
+    private static void Rollback(
+        RelicGrabBag bag,
+        List<(RelicRarity Rarity, bool HadDeque, List<RelicModel> Previous)> backups)
+    {
+        for (var i = backups.Count - 1; i >= 0; i--)
+        {
+            RollbackRarity(bag, backups[i]);
+        }
+
+        backups.Clear();
+    }
+
+    private static void RollbackRarity(
+        RelicGrabBag bag,
+        (RelicRarity Rarity, bool HadDeque, List<RelicModel> Previous) backup)
+    {
+        try
+        {
+            if (backup.HadDeque)
+            {
+                BagAccess.SetDeque(bag, backup.Rarity, backup.Previous);
+            }
+            else
+            {
+                BagAccess.RemoveDeque(bag, backup.Rarity);
+            }
+        }
+        catch
+        {
+            // Already logging the original failure; a second one here would only add noise.
+        }
+    }
+
+    /// <summary>
+    /// The queue to install for one rarity: whatever is already sitting there, plus loop relics that this pull
+    /// can actually offer and that are not already on the current choice screen. Empty when nothing new can be
+    /// added, so the caller leaves the bag alone and tries the next rarity.
+    /// </summary>
+    private static List<RelicModel> BuildOffer(
+        RelicGrabBag bag,
+        RelicRarity rarity,
+        ulong seed,
+        IEnumerable<string> pool,
+        HashSet<string> owned,
+        Func<RelicModel, bool>? filter)
+    {
+        var existing = BagAccess.GetDequeOrNull(bag, rarity);
+        var existingIds = new List<string>();
+        var byId = new Dictionary<string, RelicModel>(StringComparer.Ordinal);
+        if (existing != null)
+        {
+            foreach (var model in existing)
+            {
+                var id = model.Id.ToString();
+                if (string.IsNullOrEmpty(id) || !byId.TryAdd(id, model))
+                {
+                    continue;
+                }
+
+                existingIds.Add(id);
+            }
+        }
+
+        var order = RelicLoopOrder.Build(pool, seed, rarity.ToString(), owned, SelectionHold.Held);
+        var mergedIds = RelicLoopOrder.AppendFresh(existingIds, order, id => Passes(id, filter));
+        var alreadyThere = new HashSet<string>(existingIds, StringComparer.Ordinal);
+        if (!mergedIds.Exists(id => !alreadyThere.Contains(id)))
+        {
+            return [];
+        }
+
+        var models = new List<RelicModel>(mergedIds.Count);
+        foreach (var id in mergedIds)
+        {
+            if (!byId.TryGetValue(id, out var model))
+            {
+                model = BagAccess.ResolveRelic(id);
+            }
+
+            if (model != null)
+            {
+                models.Add(model);
+            }
+        }
+
+        return models;
+    }
+
+    private static bool Passes(string id, Func<RelicModel, bool>? filter)
+    {
+        var model = BagAccess.ResolveRelic(id);
+        if (model == null)
+        {
+            return false;
+        }
+
+        return filter == null || filter(model);
+    }
+
+    /// <summary>
+    /// The player whose personal bag this is. Reference equality is right because a player owns exactly one
+    /// personal bag for the whole run, and it also rules out the run-wide shared chest bag.
+    /// </summary>
+    private static Player? FindOwner(IRunState runState, RelicGrabBag bag)
+    {
+        foreach (var player in runState.Players)
+        {
+            if (ReferenceEquals(player.RelicGrabBag, bag))
+            {
+                return player;
+            }
+        }
+
+        return null;
+    }
+}

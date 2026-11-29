@@ -1,0 +1,24 @@
+bin/
+obj/
+dist/
+decompile/
+.env
+*.user
+*.suo
+*.log
+.tmp/
+tools/patchcheck/bin/
+tools/patchcheck/obj/
+
+# Agent design/plan drafts. They describe an abandoned snapshot/sidecar
+# design and contain local machine paths. Do not publish.
+docs/superpowers/
+
+# Pinned game assemblies used as a compile reference. They are copyrighted
+# game files and must never be redistributed.
+.reference/
+
+# IDE
+.idea/
+.vs/
+*.DotSettings.user

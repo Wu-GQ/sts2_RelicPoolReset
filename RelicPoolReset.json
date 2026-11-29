@@ -1,0 +1,12 @@
+{
+  "id": "RelicPoolReset",
+  "name": "Relic Pool Reset: No More Circlets",
+  "author": "Wu · GQ",
+  "description": "When a personal relic queue or the shared treasure chest runs out, it loops through the run's relic pool in a fixed, seed-derived order and skips relics you already own, instead of giving only Circlets.",
+  "version": "2.0.0",
+  "min_game_version": "0.113.1",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": true
+}
