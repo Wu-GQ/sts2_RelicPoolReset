@@ -8,9 +8,10 @@ namespace RelicPoolReset.Core;
 /// on screen. Pulls that follow each other immediately share one hold set. A quiet gap starts a new selection.
 /// </para>
 /// <para>
-/// Shop pulls from the back are not part of this. Same-shelf uniqueness is the merchant's own blacklist
-/// filter. Holding shop draws would keep discarded, unbought relics out of the next loop, which is how a
-/// shop reroll produced Circlets while the player still owned almost nothing.
+/// Every pull in the burst is recorded, including chest pulls taken from the back, so a later front refill
+/// will not serve them again. Shop refills do not consult the set: the merchant blacklist keeps one shelf
+/// unique, and discarded unbought relics must be allowed back on the next loop. Holding them out of a shop
+/// refill is how a reroll produced Circlets while the player still owned almost nothing.
 /// </para>
 /// </summary>
 internal static class SelectionHold
@@ -35,7 +36,8 @@ internal static class SelectionHold
     internal static IReadOnlySet<string> Held => _held ?? Empty;
 
     /// <summary>
-    /// True only for reward and chest pulls. Shop pulls rely on the caller's filter for uniqueness.
+    /// True when a refill must skip ids already served in this burst. Shop refills stay false and rely on
+    /// the merchant blacklist instead.
     /// </summary>
     internal static bool Tracks(RelicPullKind kind) => kind == RelicPullKind.Front;
 

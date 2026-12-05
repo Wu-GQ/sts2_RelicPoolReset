@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RelicPoolReset</AssemblyName>
     <RootNamespace>RelicPoolReset</RootNamespace>
-    <Version>2.0.2</Version>
+    <Version>2.0.3</Version>
     <Sts2InstallDir Condition="'$(Sts2InstallDir)' == '' and '$(STS2_INSTALL_DIR)' != ''">$(STS2_INSTALL_DIR)</Sts2InstallDir>
     <!-- Only src/ belongs to the mod. Tests, staged output, and any extracted game sources must stay out. -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

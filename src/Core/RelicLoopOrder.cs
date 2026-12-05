@@ -102,6 +102,41 @@ public static class RelicLoopOrder
         return merged;
     }
 
+    /// <summary>
+    /// True when <paramref name="ids"/> still contains something this pull may hand out.
+    /// Reserved ids are already on the current choice screen. <paramref name="mayOffer"/> is the caller's own
+    /// filter, such as a chest blacklist.
+    /// </summary>
+    public static bool AnyAcceptable(
+        IEnumerable<string> ids,
+        IReadOnlySet<string>? reserved,
+        Func<string, bool>? mayOffer)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+
+        foreach (var id in ids)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                continue;
+            }
+
+            if (reserved != null && reserved.Contains(id))
+            {
+                continue;
+            }
+
+            if (mayOffer != null && !mayOffer(id))
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Seed for one rarity's order. Independent of when the queue happens to run dry.</summary>
     internal static ulong SeedFor(ulong runSeed, string rarityKey)
     {

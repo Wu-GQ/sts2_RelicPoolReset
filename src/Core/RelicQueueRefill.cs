@@ -28,6 +28,20 @@ internal static class RelicQueueRefill
     ];
 
     /// <summary>
+    /// High to low for a pull that asked above the personal set. Shop is last: it is a separate pool, used only
+    /// after Rare, Uncommon and Common have nothing new left.
+    /// </summary>
+    private static readonly RelicRarity[] DowngradeHighToLow =
+    [
+        RelicRarity.Ancient,
+        RelicRarity.Event,
+        RelicRarity.Rare,
+        RelicRarity.Uncommon,
+        RelicRarity.Common,
+        RelicRarity.Shop,
+    ];
+
+    /// <summary>
     /// The pool vanilla would put in this player's bag for one rarity, minus anything already owned.
     /// Mirrors the three lines at the top of <c>RelicGrabBag.Populate(Player, Rng)</c>.
     /// </summary>
@@ -141,12 +155,13 @@ internal static class RelicQueueRefill
     internal static IReadOnlyList<RelicRarity> PersonalRarityList => PersonalRarities;
 
     /// <summary>
-    /// Rarities to try for a pull of <paramref name="requested"/>, in a fixed order: the requested one first, then
-    /// the rest. A slot whose rarity is fully owned is filled from the first other rarity that still has an unowned
-    /// relic, identically on every peer and after a reload.
+    /// Rarities to try for a pull of <paramref name="requested"/>, in a fixed order.
+    /// A personal rarity stays on the canonical tail. Event and Ancient try themselves first, then step down
+    /// Rare, Uncommon, Common, and Shop, so an empty answer cannot be turned into a copy of a relic already
+    /// on screen. Starter and None are not refilled.
     /// </summary>
     internal static IReadOnlyList<RelicRarity> RaritiesToTry(RelicRarity requested)
     {
-        return RarityFallbackOrder.For(requested, PersonalRarities);
+        return RarityFallbackOrder.ForPull(requested, PersonalRarities, DowngradeHighToLow);
     }
 }

@@ -36,4 +36,51 @@ public static class RarityFallbackOrder
 
         return order;
     }
+
+    /// <summary>
+    /// Rarities a pull may actually be filled from.
+    /// <para>
+    /// A personal rarity keeps <see cref="For"/>: requested first, then the canonical tail. Event and Ancient are
+    /// not in that set; leaving them unanswered is what lets another mod copy a relic already on screen, so they
+    /// step down <paramref name="downgradeHighToLow"/> after the request itself. Anything else (starter, none)
+    /// is left to vanilla.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<T> ForPull<T>(
+        T requested,
+        IReadOnlyList<T> personalRarities,
+        IReadOnlyList<T> downgradeHighToLow)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(personalRarities);
+        ArgumentNullException.ThrowIfNull(downgradeHighToLow);
+
+        if (personalRarities.Contains(requested))
+        {
+            return For(requested, personalRarities);
+        }
+
+        var index = -1;
+        for (var i = 0; i < downgradeHighToLow.Count; i++)
+        {
+            if (EqualityComparer<T>.Default.Equals(downgradeHighToLow[i], requested))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            return Array.Empty<T>();
+        }
+
+        var below = new List<T>(downgradeHighToLow.Count - index - 1);
+        for (var i = index + 1; i < downgradeHighToLow.Count; i++)
+        {
+            below.Add(downgradeHighToLow[i]);
+        }
+
+        return For(requested, below);
+    }
 }

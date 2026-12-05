@@ -5,6 +5,23 @@ mod manifest (`mod_manifest.json`).
 
 ---
 
+## 2.0.3
+
+### English
+
+An Event or Ancient pull that cannot offer a new relic of that rarity now steps down
+Rare, then Uncommon, then Common, then Shop. Coming back empty was what let Relic
+Reward Choice copy a relic already on the chest screen. Relics served anywhere in
+the current burst, including chest pulls taken from the back, stay out of a later
+front refill. Shop refills still ignore that set.
+
+### 简体中文
+
+事件或远古稀有度抽不到一件新遗物时，改为按稀有、罕见、普通、商店的顺序降级补上。
+以前这种抽取会空手返回，遗物奖励三选一会把宝箱里已经出现的遗物再贴一格。同一次
+连续抽取里已经发出的遗物，包括宝箱从队尾取出的，不会再被从头抽取补回来。商店补货
+仍然不看这套占用。
+
 ## 2.0.2
 
 ### English

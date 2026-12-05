@@ -5,7 +5,7 @@
 A small Slay the Spire 2 mod: when a relic queue for a rarity runs out, it loops through the run's pool instead of
 giving a Circlet. That applies to each player's personal bag and to the shared treasure chest.
 
-Mod ID: `RelicPoolReset` · Author: Wu · GQ · Version: 2.0.2 · [Changelog](CHANGELOG.md)
+Mod ID: `RelicPoolReset` · Author: Wu · GQ · Version: 2.0.3 · [Changelog](CHANGELOG.md)
 
 ## What it does
 
@@ -18,14 +18,16 @@ This mod keeps all of that, and only changes the last step:
 1. While a queue still has relics, nothing changes - including the Shop -> Common -> Uncommon -> Rare fallback and
    every filter (shop blacklists, `IsAllowedInShops`, act-3 restrictions).
 2. Only when a pull comes back empty does the mod refill and retry the draw once.
-3. If the requested rarity has no unowned relic left, the pull is filled from another rarity that does, in a fixed
-   order. A Circlet is therefore only given once **every** personal rarity is exhausted for that player - the one
-   case where vanilla's fallback is actually correct.
+3. If the requested rarity has no new relic left, the pull is filled from another rarity that does. Personal
+   rarities keep their fixed order. An Event or Ancient request steps down Rare, Uncommon, Common, then Shop, so
+   the pull does not come back empty while a lower rarity still has something new. A Circlet is therefore only
+   given once every one of those rarities is exhausted.
 4. The shared treasure-chest bag is looped the same way. Vanilla auto-refills it in multiplayer; in singleplayer it
    does not, so an empty chest would otherwise give Circlets.
-5. Relic Reward Choice pulls several relics before you pick. Relics already on that screen are held out of a refill
-   so the same relic cannot occupy two slots of one choice. Shop pulls from the back are not held that way: a reroll
-   that discards unbought relics can loop them back. Same-shelf uniqueness is the merchant's own blacklist.
+5. Relic Reward Choice pulls several relics before you pick. Relics already served in that burst, including chest
+   pulls taken from the back, are held out of a front refill, so the same relic cannot occupy two slots of one
+   choice. Shop refills do not consult that set: a reroll that discards unbought relics can loop them back.
+   Same-shelf uniqueness is the merchant's own blacklist.
 
 Because refills walk a fixed order rather than re-shuffling per draw, the "rewards from the front, shops from the
 back" arrangement survives into the next loop, so a shop and a reward still cannot offer the same relic within one
@@ -33,7 +35,8 @@ pass.
 
 ## What it deliberately does not change
 
-- **Ancient and event relics.** They never enter the personal bag.
+- **Ancient and event relics as bag contents.** They still never enter the personal bag. A pull that asks for
+  one and cannot offer a new relic of that rarity is filled from a lower rarity instead.
 - **Circlets from other sources.** For example Touch of Orobas when starting relics have no ancient upgrade.
 - **Rarity rolls.** The requested rarity is honoured first; the fallback only engages when it has nothing left.
 - **The two-ended draw.** Rewards still take from the front and shops from the back.

@@ -16,11 +16,13 @@ namespace RelicPoolReset.Patches;
 /// through here. Vanilla runs untouched and the mod acts on exactly one signal: the pull came back null.
 /// </para>
 /// <para>
-/// Relic Reward Choice builds one chest or reward by pulling several relics from the front before the player
-/// picks. Ids already removed for that selection are held aside, and a refill appends only relics that are still
-/// free. The same relic therefore cannot occupy two slots of one choice. A quiet gap, or the next chest opening,
-/// starts a new selection. Shop pulls from the back do not join that hold set: the merchant blacklist already
-/// keeps one shelf unique, and discarded unbought relics must be allowed back on the next loop.
+/// Relic Reward Choice builds one chest or reward by pulling several relics before the player picks. Ids already
+/// served in that burst are held aside. A front refill skips them, so the same relic cannot occupy two slots.
+/// Shop refills do not consult the hold: the merchant blacklist keeps one shelf unique, and discarded unbought
+/// relics must be allowed back on the next loop. A quiet gap, or the next chest opening, starts a new selection.
+/// An Event or Ancient pull that cannot offer a new relic of that rarity steps down Rare, Uncommon, Common, then
+/// Shop, instead of returning empty. An empty answer is what another mod turns into a copy of a relic already
+/// on screen.
 /// </para>
 /// <para>
 /// A null result is the only reliable test. Trying to classify *why* it was null before acting does not work:
@@ -29,9 +31,9 @@ namespace RelicPoolReset.Patches;
 /// check misses real cases and hands out Circlets while relics are still available.
 /// </para>
 /// <para>
-/// When the requested rarity has no unowned relic left, the pull is filled from another rarity that does, in a
-/// fixed order. Circlets therefore only appear once every personal rarity is exhausted for this player - which is
-/// the one case where vanilla's fallback is actually correct.
+/// When the requested rarity has no new relic left, the pull is filled from another rarity that does.
+/// Event and Ancient step down the ladder; personal rarities keep their canonical tail. The pull stays empty
+/// only once every rarity that tail allows is exhausted.
 /// </para>
 /// </summary>
 [HarmonyPatch(typeof(RelicGrabBag))]
@@ -103,16 +105,12 @@ internal static class RelicQueueLoopPatch
         RelicPullKind kind,
         Func<RelicGrabBag, RelicRarity, RelicModel?> pull)
     {
-        var track = SelectionHold.Tracks(kind);
         var now = Environment.TickCount64;
-        if (track)
-        {
-            SelectionHold.BeginPull(now);
-        }
+        SelectionHold.BeginPull(now);
 
         try
         {
-            if (track && result != null)
+            if (result != null)
             {
                 SelectionHold.Hold(result.Id.ToString());
             }
@@ -123,17 +121,14 @@ internal static class RelicQueueLoopPatch
             }
 
             result = Loop(bag, rarity, filter, runState, kind, pull);
-            if (track && result != null)
+            if (result != null)
             {
                 SelectionHold.Hold(result.Id.ToString());
             }
         }
         finally
         {
-            if (track)
-            {
-                SelectionHold.EndPull(Environment.TickCount64);
-            }
+            SelectionHold.EndPull(Environment.TickCount64);
         }
     }
 
@@ -150,7 +145,8 @@ internal static class RelicQueueLoopPatch
             return null;
         }
 
-        if (!RelicQueueRefill.IsPersonalRarity(rarity) || !BagAccess.HasDequeState(bag))
+        var rarities = RelicQueueRefill.RaritiesToTry(rarity);
+        if (rarities.Count == 0 || !BagAccess.HasDequeState(bag))
         {
             return null;
         }
@@ -169,8 +165,26 @@ internal static class RelicQueueLoopPatch
         // Exact prior state for every rarity this call touches, so a failed attempt is byte-for-byte undone.
         var backups = new List<(RelicRarity Rarity, bool HadDeque, List<RelicModel> Previous)>();
 
-        foreach (var candidate in RelicQueueRefill.RaritiesToTry(rarity))
+        foreach (var candidate in rarities)
         {
+            if (candidate != rarity && QueueCanAlreadySatisfy(bag, candidate, filter, kind))
+            {
+                try
+                {
+                    var served = TryPull(bag, candidate, pull);
+                    if (served != null)
+                    {
+                        LogServed(who, rarity, candidate, served);
+                        return served;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"{LogPrefix} Pulling the {candidate} queue failed; falling back to vanilla: {ex}");
+                    return null;
+                }
+            }
+
             var pool = shared
                 ? RelicQueueRefill.SharedCandidatePool(runState, candidate)
                 : RelicQueueRefill.CandidatePool(player!, candidate);
@@ -198,17 +212,7 @@ internal static class RelicQueueLoopPatch
 
                 if (pulled != null)
                 {
-                    if (candidate == rarity)
-                    {
-                        Log.Info($"{LogPrefix} {who}: looped the {candidate} queue and served {pulled.Id}.");
-                    }
-                    else
-                    {
-                        Log.Info(
-                            $"{LogPrefix} {who}: {rarity} fully owned, served {pulled.Id} "
-                            + $"from the looped {candidate} queue instead.");
-                    }
-
+                    LogServed(who, rarity, candidate, pulled);
                     return pulled;
                 }
             }
@@ -225,8 +229,63 @@ internal static class RelicQueueLoopPatch
         }
 
         Rollback(bag, backups);
-        Log.Info($"{LogPrefix} {who}: no rarity has a relic left for this choice; keeping the vanilla Circlet.");
+        Log.Info($"{LogPrefix} {who}: no rarity has a new relic for this choice; leaving the pull empty.");
         return null;
+    }
+
+    /// <summary>
+    /// A lower rarity whose queue already contains something this pull may show. Pulling it avoids a refill, and
+    /// avoids returning empty while that relic is sitting there. The requested rarity is excluded: this method
+    /// only runs after that pull already came back empty.
+    /// </summary>
+    private static bool QueueCanAlreadySatisfy(
+        RelicGrabBag bag,
+        RelicRarity rarity,
+        Func<RelicModel, bool>? filter,
+        RelicPullKind kind)
+    {
+        var existing = BagAccess.GetDequeOrNull(bag, rarity);
+        if (existing == null || existing.Count == 0)
+        {
+            return false;
+        }
+
+        var ids = new List<string>(existing.Count);
+        foreach (var model in existing)
+        {
+            ids.Add(model.Id.ToString());
+        }
+
+        return RelicLoopOrder.AnyAcceptable(ids, SelectionHold.ReservedFor(kind), id => Passes(id, filter));
+    }
+
+    private static RelicModel? TryPull(
+        RelicGrabBag bag,
+        RelicRarity rarity,
+        Func<RelicGrabBag, RelicRarity, RelicModel?> pull)
+    {
+        _retrying = true;
+        try
+        {
+            return pull(bag, rarity);
+        }
+        finally
+        {
+            _retrying = false;
+        }
+    }
+
+    private static void LogServed(string who, RelicRarity requested, RelicRarity servedFrom, RelicModel pulled)
+    {
+        if (servedFrom == requested)
+        {
+            Log.Info($"{LogPrefix} {who}: looped the {servedFrom} queue and served {pulled.Id}.");
+            return;
+        }
+
+        Log.Info(
+            $"{LogPrefix} {who}: {requested} had nothing new, served {pulled.Id} "
+            + $"from the {servedFrom} queue instead.");
     }
 
     private static (RelicRarity Rarity, bool HadDeque, List<RelicModel> Previous) Backup(
