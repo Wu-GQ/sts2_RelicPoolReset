@@ -2,119 +2,46 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A small Slay the Spire 2 mod: when a relic queue for a rarity runs out, it loops through the run's pool instead of
-giving a Circlet. That applies to each player's personal bag and to the shared treasure chest.
+Stop getting Circlets while the relic pool still has things you have not seen.
 
-Mod ID: `RelicPoolReset` · Author: Wu · GQ · Version: 2.0.3 · [Changelog](CHANGELOG.md)
+When a relic queue runs dry, this Slay the Spire 2 mod loops this run's pool instead of handing you a Circlet. Rewards, shops, and the shared treasure chest keep drawing real relics until you actually own everything left. For the chest, that means nobody in the run does.
 
-## What it does
+**[Subscribe on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3851130810)** · Version 2.0.3 · [Changelog](CHANGELOG.md)
 
-In vanilla, each player shuffles a personal relic queue per rarity at run start. Rewards draw from the front, shops
-draw from the back, and a drawn relic is removed. Once a rarity's queue is empty, the game falls back to the next
-rarity, and when everything is gone it hands out **Circlet**.
+**Features:**
+- **No more early Circlets.** An empty queue refills from this run's relic pool and skips what you already own.
+- **Your rarity still matters.** The roll you got comes first. Another rarity only fills in when that one has nothing new left.
+- **Chests and shops too.** The shared chest loops in singleplayer as well as co-op. Shop rerolls can bring back relics you skipped.
+- **One screen, no duplicates.** A chest or relic reward will not show the same relic twice.
 
-This mod keeps all of that, and only changes the last step:
+Ancient relics, event relics, rarity odds, and Circlets from other sources (Touch of Orobas, for example) stay vanilla. No settings — enable the mod and play. Existing saves and co-op just work; nothing extra is saved or sent over the network.
 
-1. While a queue still has relics, nothing changes - including the Shop -> Common -> Uncommon -> Rare fallback and
-   every filter (shop blacklists, `IsAllowedInShops`, act-3 restrictions).
-2. Only when a pull comes back empty does the mod refill and retry the draw once.
-3. If the requested rarity has no new relic left, the pull is filled from another rarity that does. Personal
-   rarities keep their fixed order. An Event or Ancient request steps down Rare, Uncommon, Common, then Shop, so
-   the pull does not come back empty while a lower rarity still has something new. A Circlet is therefore only
-   given once every one of those rarities is exhausted.
-4. The shared treasure-chest bag is looped the same way. Vanilla auto-refills it in multiplayer; in singleplayer it
-   does not, so an empty chest would otherwise give Circlets.
-5. Relic Reward Choice pulls several relics before you pick. Relics already served in that burst, including chest
-   pulls taken from the back, are held out of a front refill, so the same relic cannot occupy two slots of one
-   choice. Shop refills do not consult that set: a reroll that discards unbought relics can loop them back.
-   Same-shelf uniqueness is the merchant's own blacklist.
+**Requires:** Slay the Spire 2 `0.111.1`+ (public branch and public-beta). No other mods. Harmony is the copy the game already ships.
 
-Because refills walk a fixed order rather than re-shuffling per draw, the "rewards from the front, shops from the
-back" arrangement survives into the next loop, so a shop and a reward still cannot offer the same relic within one
-pass.
-
-## What it deliberately does not change
-
-- **Ancient and event relics as bag contents.** They still never enter the personal bag. A pull that asks for
-  one and cannot offer a new relic of that rarity is filled from a lower rarity instead.
-- **Circlets from other sources.** For example Touch of Orobas when starting relics have no ancient upgrade.
-- **Rarity rolls.** The requested rarity is honoured first; the fallback only engages when it has nothing left.
-- **The two-ended draw.** Rewards still take from the front and shops from the back.
-
-A relic a shop offered but you did not buy is not in your relic bar, so it can reappear on a later loop. That is
-intentional: the loop replays the pool, it does not permanently blacklist what you passed on.
-
-Note that a personal queue is drained by *being offered*, not by being bought. A rarity can therefore run out while
-you own very little of it. That is exactly the case this mod fills in, and why a Circlet used to appear long before
-you owned everything.
+Issues and pull requests are welcome. For a crash or a desync, attach `godot.log` (in game, press `~` and run `open logs`).
 
 ## Install
 
-This repository is source. The installable `RelicPoolReset.dll` is not in git. Players should use a GitHub Release;
-developers should build locally.
+**From the Steam Workshop (recommended):** subscribe to [Relic Pool Reset on the Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3851130810), then enable `Relic Pool Reset: No More Circlets` in the in-game mod list.
 
-**From a GitHub Release (players):**
-
-1. Download the latest `RelicPoolReset` zip from this repository's Releases page. If no release exists yet, build
-   from source below.
-2. Close Slay the Spire 2.
-3. Find the game folder: Steam -> right-click `Slay the Spire 2` -> Properties -> Installed Files -> Browse.
-4. Create a `mods` folder if it does not exist.
-5. Copy the `RelicPoolReset` folder so you end up with `mods/RelicPoolReset/RelicPoolReset.dll`,
-   `mods/RelicPoolReset/RelicPoolReset.json`, and `mods/RelicPoolReset/RelicPoolReset.pck`.
-6. Launch the game. If it asks to enable mod loading, accept and restart.
+**From a local build:**
+1. Close Slay the Spire 2.
+2. In Steam, right-click `Slay the Spire 2` → `Properties` → `Installed Files` → `Browse`.
+3. Create a `mods` folder in the game directory if it does not exist.
+4. Build this repository (see below) and copy `dist/RelicPoolReset` to `mods/RelicPoolReset`.
+5. Confirm these files are present:
+   - `RelicPoolReset.dll`
+   - `RelicPoolReset.json`
+   - `RelicPoolReset.pck` (mod-list icon)
+6. Launch the game. If prompted to enable mods, accept and relaunch.
 7. Enable `Relic Pool Reset: No More Circlets` in the mod list.
-
-There are no settings — it is active whenever this mod is enabled.
-
-## Usage
-
-Enable the mod and play. There is no in-game settings screen and nothing to configure.
 
 ## Compatibility
 
-- Slay the Spire 2 `v0.111.1` (official `public`) and `0.114.0`. `mod_manifest.json` sets `min_game_version` to `0.111.1`. A higher minimum makes the official branch refuse to load the mod before the DLL starts.
-- Harmony is the copy the game already ships.
-- Windows install paths are documented because the current game data folder is `data_sts2_windows_x86_64`.
+- Slay the Spire 2 `v0.111.1` (official `public`) and `0.114.0` (`public-beta`). `min_game_version` is `0.111.1`.
+- No extra save file and no extra network traffic. The loop order is recomputed from the run seed, the model database, and who currently owns what, so a loaded save and every co-op peer stay in sync.
 
-## Saves and multiplayer
-
-**There is no save file and no network traffic.** The mod stores nothing.
-
-That is possible because the refill order is *recomputed* rather than remembered, from data every peer and every
-reload already agrees on:
-
-| Input | Where it comes from |
-| --- | --- |
-| Candidate pool | The same expression vanilla uses in `RelicGrabBag.Populate` - `SharedRelicPool` + the character's pool, filtered by the player's unlock state |
-| Owned relics | `player.Relics` (shared chest: the union of every player's relic bar) |
-| Order seed | `runState.Rng.StringSeed`, which the game itself saves with the run |
-
-Consequences worth stating explicitly:
-
-- **Saving and reloading needs nothing.** The inputs are all in the vanilla save, so the loop order comes back
-  identical. There is no sidecar file that can go missing, and nothing to clean up when a run ends.
-- **A run started before the mod was installed works too.** No snapshot has to have been taken at run start.
-- **Multiplayer stays in sync for free.** The order is a pure function of the seed and the model database, both
-  identical on every peer, so no host-to-client broadcast is needed. The mod also never advances a run RNG stream,
-  so it cannot skew the checksums peers compare.
-
-## Known issues
-
-- Circlets from sources other than an exhausted queue still appear, including Touch of Orobas when starting relics
-  have no ancient upgrade. That is intentional.
-- A relic a shop offered but you skipped can show up again on a later loop. That is intentional.
-- 2.0.1 treated shop draws like Relic Reward Choice holds, so a shop reroll could still produce Circlets after
-  offering relics you never bought. 2.0.2 keeps the hold set on front pulls only.
-- No other defects are currently tracked. If a Circlet appears while unowned relics should still be available, or
-  a co-op session desyncs, please report it.
-
-## Feedback
-
-Open an issue on this GitHub repository. For a crash or a multiplayer desync, attach `godot.log`
-(Windows: `%AppData%\SlayTheSpire2\logs\godot.log`).
-
-Pull requests are welcome.
+A personal queue is drained by *being offered*, not by being bought. A rarity can therefore run out while you still own very little of it. That is the case this mod fills in.
 
 ## License
 
@@ -122,13 +49,9 @@ MIT. See [LICENSE](LICENSE).
 
 ## Developer notes
 
-### Building from source
-
 Requires the .NET 9 SDK and a local Slay the Spire 2 install (this tree is tested against official `v0.111.1`; `0.114.0` uses the same patched signatures).
 
-The tests, API probe, and Harmony patch check all load `sts2.dll` from the game folder. Those assemblies are
-copyrighted and are not in this repository, so GitHub-hosted CI cannot compile or run them. Build and test on a
-machine that has the game installed.
+The tests, API probe, and Harmony patch check all load `sts2.dll` from the game folder. Those assemblies are copyrighted and are not in this repository, so GitHub-hosted CI cannot compile or run them. Build and test on a machine that has the game installed.
 
 ```bash
 cp .env.example .env      # then point STS2_INSTALL_DIR at your game folder
